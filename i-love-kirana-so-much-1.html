@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>I Love Kirana So Much</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,400&family=Space+Grotesk:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --navy-deep: #05060c;
+    --navy: #0b0e1c;
+    --navy-soft: #131735;
+    --pink: #ffb0c8;
+    --pink-dim: #a86a80;
+    --warm-white: #f6efe6;
+    --lilac: #8f7fe0;
+    --gold: #ffd48a;
+    --dim: rgba(246,239,230,0.55);
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    background: var(--navy-deep);
+    overflow:hidden;
+    font-family:'Space Grotesk', sans-serif;
+    color: var(--warm-white);
+    -webkit-user-select:none; user-select:none;
+    touch-action: manipulation;
+  }
+  #app{ position:fixed; inset:0; width:100%; height:100dvh; overflow:hidden; }
+
+  canvas#stars, canvas#deepspace{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  canvas#deepspace{ opacity:0; transition: opacity 2.4s ease; }
+  canvas#deepspace.show{ opacity:1; }
+
+  #sceneLayer{ position:absolute; inset:0; }
+
+  .scene{
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    opacity:0; pointer-events:none;
+    transform: scale(0.7);
+    transition: opacity 1.15s cubic-bezier(.22,.7,.2,1), transform 1.5s cubic-bezier(.22,.7,.2,1), filter 1.5s ease;
+    filter: blur(6px);
+  }
+  .scene.active{ opacity:1; pointer-events:auto; transform: scale(1); filter: blur(0); }
+  .scene.leave-out{ opacity:0; transform: scale(1.9); filter: blur(10px); }
+  .scene.leave-in{ opacity:0; transform: scale(0.35); filter: blur(10px); }
+  .scene.enter-in{ transform: scale(1.6); }
+  .scene.enter-out{ transform: scale(0.55); }
+
+  .stageInner{ position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; }
+
+  /* ---------- text overlay ---------- */
+  #textOverlay{
+    position:absolute; left:50%; bottom:14%; transform:translateX(-50%);
+    width:min(88vw, 640px); text-align:center; z-index:40; pointer-events:none;
+  }
+  #textLine{
+    font-family:'Cormorant Garamond', serif; font-weight:400; font-style:italic;
+    font-size: clamp(1.15rem, 4.4vw, 2.05rem);
+    line-height:1.4; color:var(--warm-white);
+    opacity:0; transform:translateY(8px);
+    transition: opacity 1s ease, transform 1s ease;
+    text-shadow: 0 0 24px rgba(0,0,0,0.5);
+    margin:0;
+  }
+  #textLine.show{ opacity:1; transform:translateY(0); }
+  #textLine.error{ font-family:'Space Grotesk',sans-serif; font-style:normal; letter-spacing:0.14em; color:var(--pink); text-transform:uppercase; font-size:clamp(0.85rem,3vw,1.1rem); }
+
+  #tapHint{
+    position:absolute; left:50%; bottom:6%; transform:translateX(-50%);
+    font-size:0.68rem; letter-spacing:0.24em; text-transform:uppercase; color:var(--dim);
+    opacity:0; transition:opacity 1.2s ease 0.4s; z-index:41; pointer-events:none;
+    display:flex; align-items:center; gap:8px;
+  }
+  #tapHint.show{ opacity:1; animation: hintPulse 2.6s ease-in-out infinite; }
+  #tapHint svg{ width:11px; height:11px; opacity:0.8; }
+  @keyframes hintPulse{ 0%,100%{opacity:0.35} 50%{opacity:0.85} }
+
+  /* ---------- top-level buttons ---------- */
+  .primaryBtn{
+    position:relative; z-index:35;
+    font-family:'Space Grotesk', sans-serif; font-size:0.78rem; letter-spacing:0.18em; text-transform:uppercase;
+    background:transparent; color:var(--warm-white);
+    border:1px solid rgba(246,239,230,0.35); border-radius:999px;
+    padding:0.95em 2.1em; cursor:pointer;
+    opacity:0; transform:translateY(10px);
+    transition: opacity 1s ease, transform 1s ease, background 0.3s ease, border-color 0.3s ease;
+    pointer-events:none;
+  }
+  .primaryBtn.show{ opacity:1; transform:translateY(0); pointer-events:auto; }
+  .primaryBtn:hover, .primaryBtn:active{ background:rgba(255,176,200,0.12); border-color: var(--pink); }
+
+  #audioToggle{
+    position:absolute; top:calc(18px + env(safe-area-inset-top)); right:18px; z-index:60;
+    width:38px; height:38px; border-radius:50%; border:1px solid rgba(246,239,230,0.25);
+    background:rgba(5,6,12,0.35); backdrop-filter: blur(6px);
+    color:var(--warm-white); display:flex; align-items:center; justify-content:center;
+    cursor:pointer; font-size:14px; opacity:0.85;
+  }
+  #audioToggle:active{ transform:scale(0.94); }
+
+  #skipTap{ position:absolute; inset:0; z-index:20; pointer-events:none; }
+  #skipTap.listening{ pointer-events:auto; }
+
+  /* ---------- CHARACTERS ---------- */
+  .charStage{ position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; gap: 6vw; }
+  .character{ position:relative; width:14vw; max-width:88px; min-width:52px; aspect-ratio:0.86; opacity:0; transform:translateY(14px) scale(0.85); transition:opacity 1.3s ease, transform 1.3s ease; }
+  .character.on{ opacity:1; transform:translateY(0) scale(1); }
+  .character .body{
+    position:absolute; inset:0; border-radius:46% 54% 50% 50% / 58% 58% 42% 42%;
+    animation: floaty 4.5s ease-in-out infinite;
+  }
+  .character.japran .body{ background: radial-gradient(circle at 35% 28%, #a9b8ff, #6a72c9 65%, #4d4f9c); box-shadow:0 0 40px rgba(122,130,230,0.35); }
+  .character.kirana .body{ background: radial-gradient(circle at 35% 28%, #ffd0dd, #ff9db8 65%, #e26f92); box-shadow:0 0 40px rgba(255,140,175,0.35); animation-delay:0.4s; }
+  .character .face{ position:absolute; top:38%; left:50%; transform:translateX(-50%); display:flex; gap:22%; }
+  .character .eye{ width:9%; aspect-ratio:1; background:rgba(15,15,30,0.75); border-radius:50%; }
+  .character.together .body{ animation-play-state:paused; }
+  @keyframes floaty{ 0%,100%{ transform:translateY(0) } 50%{ transform:translateY(-6%) } }
+
+  #introNames{ position:absolute; top:14%; left:50%; transform:translateX(-50%); text-align:center; z-index:2; width:90vw; }
+
+  /* ---------- ROOM ---------- */
+  .roomStage{ position:relative; width:min(92vw,520px); height:min(78vh,460px); }
+  .roomBox{ position:absolute; inset:0; border:1px solid rgba(246,239,230,0.12); border-radius:2px; background:linear-gradient(180deg, rgba(19,23,53,0.5), rgba(5,6,12,0.2)); }
+  .roomWindow{ position:absolute; top:8%; right:10%; width:26%; height:34%; border:1px solid rgba(246,239,230,0.2); background:radial-gradient(circle at 50% 30%, rgba(143,127,224,0.35), rgba(11,14,28,0.7)); box-shadow:0 0 30px rgba(143,127,224,0.15) inset; }
+  .roomFloorLine{ position:absolute; left:0; right:0; bottom:16%; height:1px; background:rgba(246,239,230,0.1); }
+  .roomChars{ position:absolute; left:50%; bottom:17%; transform:translateX(-50%); display:flex; gap:3vw; }
+  .roomChars .character{ width:9vw; max-width:56px; min-width:34px; }
+  .lampGlow{ position:absolute; left:14%; bottom:16%; width:10%; aspect-ratio:1; border-radius:50%; background:radial-gradient(circle, rgba(255,212,138,0.5), transparent 70%); filter:blur(2px); }
+
+  /* ---------- BUILDING ---------- */
+  .buildingStage{ position:relative; width:min(60vw,300px); height:78vh; }
+  .buildingBody{ position:absolute; inset:0; background:linear-gradient(180deg,#171b38,#0a0d1e); border-radius:2px 2px 0 0; box-shadow:0 30px 80px rgba(0,0,0,0.6); }
+  .windowGrid{ position:absolute; inset:6% 8%; display:grid; grid-template-columns:repeat(4,1fr); grid-auto-rows:1fr; gap:8%; }
+  .windowGrid .w{ background:rgba(246,239,230,0.05); border-radius:1px; }
+  .windowGrid .w.lit{ background:rgba(255,176,200,0.85); box-shadow:0 0 14px rgba(255,176,200,0.65); }
+
+  /* ---------- CITY ---------- */
+  .cityStage{ position:relative; width:100%; height:100%; }
+  .skyline{ position:absolute; left:0; right:0; bottom:0; height:52%; display:flex; align-items:flex-end; justify-content:center; gap:1.4vw; padding:0 4vw; }
+  .bld{ flex:0 0 auto; width:6vw; max-width:38px; background:linear-gradient(180deg,#141833,#0a0c1c); border-radius:1px 1px 0 0; position:relative; }
+  .bld.glow{ background:linear-gradient(180deg,#241b2e,#0a0c1c); box-shadow:0 0 26px rgba(255,176,200,0.28); }
+  .bld .dot{ position:absolute; width:10%; }
+  .cityHaze{ position:absolute; left:0; right:0; bottom:0; height:30%; background:linear-gradient(180deg, transparent, rgba(255,176,200,0.06)); }
+
+  /* ---------- EARTH ---------- */
+  .earthStage{ position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; }
+  .mapView{ position:absolute; opacity:1; transition:opacity 1.4s ease; width:min(70vw,320px); aspect-ratio:1; }
+  .mapView.hide{ opacity:0; }
+  .island{ position:absolute; background:radial-gradient(circle at 35% 30%, #3fae8f, #1f6e58); border-radius:60% 40% 55% 45%/45% 55% 40% 60%; opacity:0.9; }
+  .pin{ position:absolute; width:10px; height:10px; border-radius:50%; background:var(--pink); box-shadow:0 0 16px var(--pink); animation:pinPulse 1.8s ease-in-out infinite; }
+  @keyframes pinPulse{ 0%,100%{ transform:scale(1); opacity:1 } 50%{ transform:scale(1.6); opacity:0.5 } }
+
+  .planet{ position:relative; border-radius:50%; overflow:hidden; opacity:0; transform:scale(0.6); transition:opacity 1.8s ease, transform 1.8s ease; }
+  .planet.show{ opacity:1; transform:scale(1); }
+  .planet .tex{ position:absolute; inset:-20%; animation: spin 40s linear infinite; }
+  @keyframes spin{ from{ transform:rotate(0deg) } to{ transform:rotate(360deg) } }
+
+  .earthGlobe{ width:min(46vw,220px); aspect-ratio:1; background:radial-gradient(circle at 32% 28%, #1c3a63, #0a1a30 70%); box-shadow:0 0 70px rgba(94,150,255,0.18), inset -14px -14px 40px rgba(0,0,0,0.6); }
+  .earthGlobe .tex{ background:
+      radial-gradient(circle at 20% 30%, #2f8a68 0 12%, transparent 13%),
+      radial-gradient(circle at 60% 20%, #2f8a68 0 9%, transparent 10%),
+      radial-gradient(circle at 75% 55%, #2f8a68 0 14%, transparent 15%),
+      radial-gradient(circle at 30% 70%, #2f8a68 0 10%, transparent 11%),
+      radial-gradient(circle at 55% 75%, #2f8a68 0 8%, transparent 9%); }
+
+  /* ---------- SOLAR ---------- */
+  .solarStage{ position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; }
+  .sun{ position:absolute; width:min(14vw,70px); aspect-ratio:1; border-radius:50%; background:radial-gradient(circle, #fff2c9, var(--gold) 55%, #c9862f 100%); box-shadow:0 0 80px rgba(255,212,138,0.55); opacity:0; transition:opacity 1.6s ease; }
+  .sun.show{ opacity:1; }
+  .orbit{ position:absolute; border:1px solid rgba(246,239,230,0.1); border-radius:50%; opacity:0; transition:opacity 1.4s ease; }
+  .orbit.show{ opacity:1; }
+  .orbit .body{ position:absolute; top:50%; left:100%; width:8px; height:8px; margin:-4px 0 0 -4px; border-radius:50%; background:#9fb4ff; animation: orbitspin linear infinite; }
+  .orbit.earthOrbit .body{ background:var(--pink); box-shadow:0 0 10px var(--pink); }
+  @keyframes orbitspin{ from{ transform:rotate(0deg) translateX(0) } to{ transform:rotate(360deg) translateX(0) } }
+  .moonWrap{ position:absolute; opacity:0; transition:opacity 1.6s ease; }
+  .moonWrap.show{ opacity:1; }
+  .moon{ width:min(6vw,32px); aspect-ratio:1; border-radius:50%; background:radial-gradient(circle at 35% 30%, #e9e9f0, #9d9dab 80%); box-shadow:0 0 24px rgba(200,200,220,0.35); }
+
+  /* ---------- SPACE ---------- */
+  .spaceStage{ position:relative; width:100%; height:100%; }
+  .nebula{ position:absolute; border-radius:50%; filter:blur(40px); opacity:0.5; }
+  .egg{ position:absolute; z-index:35; width:22px; height:22px; border-radius:50%; cursor:pointer; pointer-events:auto; }
+  .egg::after{ content:''; position:absolute; inset:-14px; border-radius:50%; }
+  .egg.star{ width:8px; height:8px; background:#fff; box-shadow:0 0 10px #fff; }
+  .egg.moonEgg{ background:radial-gradient(circle at 35% 30%,#eee,#9a9aa8); box-shadow:0 0 14px rgba(200,200,220,0.5); }
+  .egg.earthEgg{ background:radial-gradient(circle at 35% 30%,#3a7bd5,#0a1a30); box-shadow:0 0 14px rgba(60,120,220,0.5); }
+  .egg.planetEgg{ background:radial-gradient(circle at 35% 30%,#e8b25a,#8a5423); box-shadow:0 0 14px rgba(230,170,90,0.5); }
+  .egg.favPlanet{ background:radial-gradient(circle at 35% 30%,#ff9dc0,#a84f75); box-shadow:0 0 18px rgba(255,157,192,0.6); width:16px; height:16px; }
+  .egg.comet{ width:5px; height:5px; background:#fff; box-shadow: -22px 6px 16px 1px rgba(255,255,255,0.5), 0 0 8px #fff; animation: cometMove 7s linear infinite; }
+  @keyframes cometMove{ 0%{ transform:translate(0,0) } 100%{ transform:translate(-14vw,7vh) } }
+
+  .eggTip{
+    position:absolute; bottom:130%; left:50%; transform:translateX(-50%);
+    white-space:nowrap; font-family:'Cormorant Garamond',serif; font-style:italic; font-size:0.95rem;
+    background:rgba(11,14,28,0.85); border:1px solid rgba(246,239,230,0.15); padding:6px 12px; border-radius:8px;
+    opacity:0; pointer-events:none; transition:opacity 0.4s ease, transform 0.4s ease;
+  }
+  .egg.tipOn .eggTip{ opacity:1; transform:translateX(-50%) translateY(-4px); }
+
+  /* ---------- GALAXY / UNIVERSE ---------- */
+  .galaxyStage, .universeStage{ position:relative; width:100%; height:100%; }
+  .galaxyCore{ position:absolute; top:50%; left:50%; width:2px; height:2px; border-radius:50%; background:#fff; box-shadow:0 0 60px 30px rgba(200,180,255,0.3); }
+
+  /* ---------- FINAL ---------- */
+  .finalStage{ text-align:center; }
+  .finalStage .l1, .finalStage .l2, .finalStage .l3{ font-family:'Cormorant Garamond',serif; font-style:italic; opacity:0; transform:translateY(10px); transition:opacity 1.4s ease, transform 1.4s ease; margin:0.4em 0; }
+  .finalStage .l1{ font-size:clamp(1rem,3.6vw,1.4rem); color:var(--dim); }
+  .finalStage .l2{ font-size:clamp(1.3rem,5vw,2.1rem); }
+  .finalStage .l3{ font-size:clamp(0.9rem,3vw,1.1rem); letter-spacing:0.1em; color:var(--pink); }
+  .finalStage .on{ opacity:1; transform:translateY(0); }
+  .finalStage .primaryBtn{ margin-top:2.4em; }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration:0.001ms !important; animation-iteration-count:1 !important; transition-duration:0.4s !important; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="stars"></canvas>
+  <canvas id="deepspace"></canvas>
+
+  <div id="sceneLayer">
+
+    <!-- CHARS -->
+    <div class="scene" id="scene-chars">
+      <div class="stageInner">
+        <div id="introNames"></div>
+        <div class="charStage">
+          <div class="character japran"><div class="body"></div><div class="face"><span class="eye"></span><span class="eye"></span></div></div>
+          <div class="character kirana"><div class="body"></div><div class="face"><span class="eye"></span><span class="eye"></span></div></div>
+        </div>
+        <button class="primaryBtn" id="howMuchBtn">how much?</button>
+      </div>
+    </div>
+
+    <!-- ROOM -->
+    <div class="scene" id="scene-room">
+      <div class="stageInner">
+        <div class="roomStage">
+          <div class="roomBox"></div>
+          <div class="roomWindow"></div>
+          <div class="lampGlow"></div>
+          <div class="roomFloorLine"></div>
+          <div class="roomChars">
+            <div class="character japran on together"><div class="body"></div><div class="face"><span class="eye"></span><span class="eye"></span></div></div>
+            <div class="character kirana on together"><div class="body"></div><div class="face"><span class="eye"></span><span class="eye"></span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BUILDING -->
+    <div class="scene" id="scene-building">
+      <div class="stageInner">
+        <div class="buildingStage">
+          <div class="buildingBody"></div>
+          <div class="windowGrid" id="windowGrid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CITY -->
+    <div class="scene" id="scene-city">
+      <div class="stageInner">
+        <div class="cityStage">
+          <div class="cityHaze"></div>
+          <div class="skyline" id="skyline"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EARTH -->
+    <div class="scene" id="scene-earth">
+      <div class="stageInner">
+        <div class="earthStage">
+          <div class="mapView" id="mapView"></div>
+          <div class="planet earthGlobe" id="earthGlobe"><div class="tex"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SOLAR -->
+    <div class="scene" id="scene-solar">
+      <div class="stageInner">
+        <div class="solarStage" id="solarStage">
+          <div class="sun" id="sunEl"></div>
+          <div class="moonWrap" id="moonWrap"><div class="moon"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SPACE -->
+    <div class="scene" id="scene-space">
+      <div class="stageInner">
+        <div class="spaceStage" id="spaceStage"></div>
+      </div>
+    </div>
+
+    <!-- GALAXY -->
+    <div class="scene" id="scene-galaxy">
+      <div class="stageInner">
+        <div class="galaxyStage" id="galaxyStage"><div class="galaxyCore"></div></div>
+      </div>
+    </div>
+
+    <!-- UNIVERSE -->
+    <div class="scene" id="scene-universe">
+      <div class="stageInner">
+        <div class="universeStage" id="universeStage"></div>
+      </div>
+    </div>
+
+    <!-- FINAL -->
+    <div class="scene" id="scene-final">
+      <div class="stageInner">
+        <div class="finalStage">
+          <p class="l1" id="fl1">that's it.</p>
+          <p class="l2" id="fl2">that's how much I love Kirana.</p>
+          <p class="l3" id="fl3">— Japran</p>
+          <br>
+          <button class="primaryBtn" id="restartBtn">start again</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div id="textOverlay"><p id="textLine"></p></div>
+  <div id="tapHint">tap to continue <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></div>
+  <button id="audioToggle" aria-label="toggle sound">♪</button>
+  <div id="skipTap"></div>
+  <audio id="bgm" src="backsound.mp3" loop preload="auto" style="display:none"></audio>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ============ AUDIO ENGINE (uses the uploaded backsound.mp3) ============ */
+  const Audio_ = (function(){
+    const el = document.getElementById('bgm');
+    el.volume = 0; el.loop = true;
+    let muted=false, started=false, rafId=null;
+    let volFrom=0, volTo=0, volStart=0, volDur=1000;
+
+    function tween(){
+      const now = performance.now();
+      const p = Math.min(1, (now-volStart)/volDur);
+      const eased = 1-Math.pow(1-p,3);
+      const v = volFrom + (volTo-volFrom)*eased;
+      el.volume = muted ? 0 : Math.max(0,Math.min(1,v));
+      if(p<1){ rafId=requestAnimationFrame(tween); } else { rafId=null; }
+    }
+    function kick(){ if(rafId) cancelAnimationFrame(rafId); rafId=requestAnimationFrame(tween); }
+
+    function init(){
+      if(started) return;
+      started=true;
+      el.play().catch(()=>{ /* will retry silently on next gesture */ });
+      setLevel(0.55, 0, 3);
+    }
+    function setLevel(vol, _brightness, t){
+      volFrom = el.volume;
+      volTo = Math.max(0, Math.min(1, vol));
+      volStart = performance.now();
+      volDur = Math.max(200, (t||2)*1000);
+      kick();
+    }
+    function toggleMute(){
+      if(!started) init();
+      muted = !muted;
+      if(muted){ if(rafId){ cancelAnimationFrame(rafId); rafId=null; } el.volume=0; }
+      else { volFrom=0; volStart=performance.now(); volDur=800; kick(); }
+      return muted;
+    }
+    return { init, setLevel, toggleMute, isMuted:()=>muted };
+  })();
+
+  /* ============ STARFIELD CANVAS ============ */
+  const starsCanvas = document.getElementById('stars');
+  const sctx = starsCanvas.getContext('2d');
+  let W=0,H=0,DPR=Math.min(window.devicePixelRatio||1,2);
+  let stars=[];
+  let starSpeed = 0.15, starDensityTarget = 90, streakBoost = 0;
+
+  function resize(){
+    W = window.innerWidth; H = window.innerHeight;
+    [starsCanvas, deepspace].forEach(c=>{ c.width=W*DPR; c.height=H*DPR; c.style.width=W+'px'; c.style.height=H+'px'; });
+    sctx.setTransform(DPR,0,0,DPR,0,0);
+    dctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  function makeStar(){
+    return { x:(Math.random()-0.5)*W, y:(Math.random()-0.5)*H, z: Math.random()*W };
+  }
+  function ensureStars(n){
+    while(stars.length<n) stars.push(makeStar());
+    if(stars.length>n) stars.length=n;
+  }
+  ensureStars(starDensityTarget);
+
+  function drawStars(){
+    sctx.clearRect(0,0,W,H);
+    sctx.fillStyle = 'rgba(5,6,15,1)';
+    const cx=W/2, cy=H/2;
+    for(let i=0;i<stars.length;i++){
+      const s=stars[i];
+      s.z -= (starSpeed + streakBoost);
+      if(s.z<=1){ s.x=(Math.random()-0.5)*W; s.y=(Math.random()-0.5)*H; s.z=W; }
+      const k = 128/s.z;
+      const px = cx + s.x*k, py = cy + s.y*k;
+      if(px<0||px>W||py<0||py>H) continue;
+      const size = (1-s.z/W)*2.2 + 0.2;
+      const alpha = Math.min(1,(1-s.z/W)*1.4+0.15);
+      if(streakBoost>0.6){
+        const pk = 128/(s.z+streakBoost*40);
+        const ppx = cx+s.x*pk, ppy = cy+s.y*pk;
+        sctx.strokeStyle = `rgba(255,255,255,${alpha*0.5})`;
+        sctx.lineWidth=size*0.6;
+        sctx.beginPath(); sctx.moveTo(ppx,ppy); sctx.lineTo(px,py); sctx.stroke();
+      } else {
+        sctx.beginPath();
+        sctx.fillStyle = `rgba(246,239,230,${alpha})`;
+        sctx.arc(px,py,size,0,Math.PI*2);
+        sctx.fill();
+      }
+    }
+    if(streakBoost>0.05) streakBoost *= 0.9; else streakBoost=0;
+    requestAnimationFrame(drawStars);
+  }
+
+  /* deep space (nebula smudges / distant galaxies), drawn once per scene state */
+  const deepspace = document.getElementById('deepspace');
+  const dctx = deepspace.getContext('2d');
+  function blob(x,y,r,c1,c2){
+    const g = dctx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,c1); g.addColorStop(1,c2);
+    dctx.fillStyle=g;
+    dctx.beginPath(); dctx.ellipse(x,y,r,r*0.55,Math.random()*Math.PI,0,Math.PI*2); dctx.fill();
+  }
+  function drawGalaxyField(count, dense){
+    dctx.clearRect(0,0,W,H);
+    for(let i=0;i<count;i++){
+      const x=Math.random()*W, y=Math.random()*H;
+      const r = dense ? (10+Math.random()*40) : (30+Math.random()*90);
+      const hues = ['rgba(143,127,224,0.18)','rgba(255,176,200,0.14)','rgba(120,150,255,0.14)','rgba(255,212,138,0.08)'];
+      blob(x,y,r,hues[i%hues.length],'rgba(5,6,15,0)');
+    }
+  }
+  function drawSpiral(cx,cy,scale){
+    dctx.clearRect(0,0,W,H);
+    for(let arm=0; arm<3; arm++){
+      for(let i=0;i<260;i++){
+        const t = i/260 * Math.PI*4 + arm*(Math.PI*2/3);
+        const r = (i/260) * scale;
+        const x = cx + Math.cos(t)*r;
+        const y = cy + Math.sin(t)*r*0.45;
+        const a = 1-i/260;
+        dctx.fillStyle = `rgba(220,210,255,${0.5*a})`;
+        dctx.beginPath(); dctx.arc(x,y,1.4,0,Math.PI*2); dctx.fill();
+      }
+    }
+    blob(cx,cy,scale*0.18,'rgba(255,240,220,0.55)','rgba(255,240,220,0)');
+  }
+
+  window.addEventListener('resize', ()=>{ resize(); });
+
+  /* ============ SCENE ENGINE ============ */
+  const textLine = document.getElementById('textLine');
+  const tapHint = document.getElementById('tapHint');
+  const skipTap = document.getElementById('skipTap');
+  const introNames = document.getElementById('introNames');
+  const howMuchBtn = document.getElementById('howMuchBtn');
+  const jChar = document.querySelector('.character.japran');
+  const kChar = document.querySelector('.character.kirana');
+
+  let currentIdx = -1;
+  let waitingForTap = false;
+  let busy = false;
+
+  const VISUALS = ['chars','room','building','city','earth','solar','space','galaxy','universe','final'];
+
+  function showVisual(key, direction){
+    // direction: 'out' (zooming away from home) or 'in' (returning home)
+    VISUALS.forEach(v=>{
+      const el = document.getElementById('scene-'+v);
+      if(!el) return;
+      if(v===key){
+        el.classList.remove('leave-out','leave-in','enter-in','enter-out');
+        el.classList.add(direction==='in' ? 'enter-in' : 'enter-out');
+        // force reflow then activate
+        void el.offsetWidth;
+        el.classList.add('active');
+      } else if(el.classList.contains('active')){
+        el.classList.remove('active');
+        el.classList.add(direction==='in' ? 'leave-in' : 'leave-out');
+      }
+    });
+  }
+
+  function setText(str, opts){
+    opts = opts||{};
+    textLine.classList.remove('show');
+    return new Promise(res=>{
+      setTimeout(()=>{
+        textLine.textContent = str;
+        textLine.classList.toggle('error', !!opts.error);
+        if(str) textLine.classList.add('show');
+        res();
+      }, str==='' ? 0 : 420);
+    });
+  }
+
+  function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+  function tapToContinue(){
+    return new Promise(res=>{
+      waitingForTap = true;
+      tapHint.classList.add('show');
+      skipTap.classList.add('listening');
+      const handler = ()=>{
+        if(!waitingForTap) return;
+        waitingForTap=false;
+        tapHint.classList.remove('show');
+        skipTap.classList.remove('listening');
+        skipTap.removeEventListener('click', handler);
+        res();
+      };
+      skipTap.addEventListener('click', handler);
+    });
+  }
+
+  /* ---- scene builders (run once) ---- */
+  function buildWindowGrid(){
+    const grid = document.getElementById('windowGrid');
+    const litIndex = 9;
+    for(let i=0;i<20;i++){
+      const d=document.createElement('div');
+      d.className='w'+(i===litIndex?' lit':'');
+      grid.appendChild(d);
+    }
+  }
+  function buildSkyline(){
+    const sky = document.getElementById('skyline');
+    const heights=[38,60,45,80,55,100,48,70,58,42,66,50];
+    heights.forEach((h,i)=>{
+      const d=document.createElement('div');
+      d.className='bld'+(i===5?' glow':'');
+      d.style.height=h+'%';
+      sky.appendChild(d);
+    });
+  }
+  function buildMap(){
+    const map = document.getElementById('mapView');
+    const islands=[[20,30,26,14],[42,20,20,12],[55,38,30,16],[35,55,24,13],[62,58,18,10]];
+    islands.forEach(([x,y,w,h])=>{
+      const d=document.createElement('div');
+      d.className='island';
+      d.style.left=x+'%'; d.style.top=y+'%'; d.style.width=w+'%'; d.style.height=h+'%';
+      map.appendChild(d);
+    });
+    const pin=document.createElement('div'); pin.className='pin'; pin.style.left='47%'; pin.style.top='45%';
+    map.appendChild(pin);
+  }
+  function buildSolar(){
+    const stage = document.getElementById('solarStage');
+    const planets=[
+      {r:70,size:6,speed:5,color:'#c9a37a'},
+      {r:95,size:8,speed:8,color:'#e0c9a0'},
+      {r:120,size:9,speed:11,color:'#5b9bd5', earth:true},
+      {r:145,size:7,speed:15,color:'#c1673f'},
+    ];
+    planets.forEach(p=>{
+      const o=document.createElement('div');
+      o.className='orbit'+(p.earth?' earthOrbit':'');
+      o.style.width=o.style.height=(p.r*2)+'px';
+      const body=document.createElement('div');
+      body.className='body';
+      body.style.width=body.style.height=p.size+'px';
+      body.style.background=p.color;
+      body.style.animationDuration=p.speed+'s';
+      o.appendChild(body);
+      stage.appendChild(o);
+      p.el=o;
+    });
+    return planets.map(p=>p.el);
+  }
+  function buildSpaceEggs(){
+    const stage = document.getElementById('spaceStage');
+    // nebulae
+    const nebulaSpecs=[
+      {x:'12%',y:'20%',s:180,c:'rgba(143,127,224,0.35)'},
+      {x:'75%',y:'60%',s:220,c:'rgba(255,176,200,0.22)'},
+      {x:'50%',y:'80%',s:160,c:'rgba(90,120,255,0.2)'},
+    ];
+    nebulaSpecs.forEach(n=>{
+      const d=document.createElement('div'); d.className='nebula';
+      d.style.left=n.x; d.style.top=n.y; d.style.width=n.s+'px'; d.style.height=n.s+'px'; d.style.background=n.c;
+      stage.appendChild(d);
+    });
+    // scattered small stars (decorative, non-interactive)
+    for(let i=0;i<24;i++){
+      const d=document.createElement('div');
+      d.style.position='absolute'; d.style.width='2px'; d.style.height='2px'; d.style.borderRadius='50%';
+      d.style.background='rgba(255,255,255,0.7)';
+      d.style.left=Math.random()*94+'%'; d.style.top=Math.random()*88+'%';
+      stage.appendChild(d);
+    }
+    const eggs=[
+      {cls:'earthEgg', x:'20%', y:'30%', msgs:['where it all happens.']},
+      {cls:'moonEgg', x:'70%', y:'22%', msgs:['late night thoughts.']},
+      {cls:'star', x:'40%', y:'65%', msgs:['one of the reasons Japran smiles.']},
+      {cls:'planetEgg', x:'82%', y:'70%', msgs:['still thinking about her.']},
+      {cls:'favPlanet', x:'55%', y:'42%', msgs:["Kirana's favorite planet?","Earth.","because that's where she is."]},
+    ];
+    eggs.forEach(e=>{
+      const d=document.createElement('div');
+      d.className='egg '+e.cls;
+      d.style.left=e.x; d.style.top=e.y;
+      const tip=document.createElement('div'); tip.className='eggTip'; tip.textContent=e.msgs[0];
+      d.appendChild(tip);
+      let stepI=0;
+      d.addEventListener('click',(ev)=>{
+        ev.stopPropagation();
+        Audio_.init();
+        stepI = (stepI+1) % e.msgs.length;
+        tip.textContent = e.msgs[stepI];
+        d.classList.remove('tipOn'); void d.offsetWidth; d.classList.add('tipOn');
+      });
+      stage.appendChild(d);
+    });
+    // comet
+    const comet=document.createElement('div');
+    comet.className='egg comet'; comet.style.left='78%'; comet.style.top='38%';
+    const ctip=document.createElement('div'); ctip.className='eggTip'; ctip.textContent='me whenever Kirana texts first.';
+    comet.appendChild(ctip);
+    comet.addEventListener('click',(ev)=>{ ev.stopPropagation(); comet.classList.add('tipOn'); });
+    stage.appendChild(comet);
+  }
+  function buildUniverseField(){
+    const stage = document.getElementById('universeStage');
+    for(let i=0;i<10;i++){
+      const d=document.createElement('div');
+      const s=6+Math.random()*16;
+      d.style.position='absolute'; d.style.width=s+'px'; d.style.height=s+'px'; d.style.borderRadius='50%';
+      d.style.left=Math.random()*94+'%'; d.style.top=Math.random()*88+'%';
+      d.style.background='radial-gradient(circle, rgba(255,240,225,0.5), rgba(255,240,225,0))';
+      d.style.filter='blur(1px)';
+      stage.appendChild(d);
+    }
+  }
+
+  buildWindowGrid(); buildSkyline(); buildMap(); buildSolar(); buildSpaceEggs(); buildUniverseField();
+
+  /* ============ SEQUENCE (forward journey) ============ */
+  async function seq_intro(){
+    showVisual('chars','out');
+    introNames.innerHTML = '';
+    await wait(600);
+    await setText('this is Japran.');
+    jChar.classList.add('on');
+    await wait(1900);
+    await setText('');
+    await wait(200);
+    await setText('and this is Kirana.');
+    kChar.classList.add('on');
+    await wait(2000);
+    await setText('');
+    await wait(300);
+    await setText('Japran loves Kirana.');
+    await wait(1800);
+    howMuchBtn.classList.add('show');
+    await new Promise(res=>{ howMuchBtn.addEventListener('click', function h(){ howMuchBtn.removeEventListener('click',h); res(); }, {once:true}); });
+    Audio_.init();
+    howMuchBtn.classList.remove('show');
+    await setText('');
+  }
+
+  async function seq_chars_alot(){
+    Audio_.setLevel(0.5,0,2);
+    await setText('a lot.');
+    await wait(1500);
+    await tapToContinue();
+  }
+  async function seq_room(){
+    showVisual('room','out'); starDensityTarget=60;
+    await wait(500);
+    await setText('okay... really a lot.');
+    await wait(1400);
+    await tapToContinue();
+  }
+  async function seq_building(){
+    showVisual('building','out');
+    await wait(500);
+    await setText('maybe more than that.');
+    await wait(1400);
+    await tapToContinue();
+  }
+  async function seq_city(){
+    showVisual('city','out');
+    await wait(500);
+    await setText('yeah... this is getting difficult to measure.');
+    await wait(1600);
+    await tapToContinue();
+  }
+  async function seq_earth(){
+    showVisual('earth','out');
+    document.getElementById('earthGlobe').classList.remove('show');
+    document.getElementById('mapView').classList.remove('hide');
+    await wait(700);
+    document.getElementById('mapView').classList.add('hide');
+    document.getElementById('earthGlobe').classList.add('show');
+    await wait(900);
+    await setText('still not enough.');
+    starDensityTarget=140; Audio_.setLevel(0.5,0.08,3);
+    await wait(1800);
+    await tapToContinue();
+  }
+  async function seq_solar(){
+    showVisual('solar','out');
+    starDensityTarget=200;
+    await wait(300);
+    document.getElementById('moonWrap').classList.add('show');
+    await wait(1400);
+    document.getElementById('sunEl').classList.add('show');
+    document.querySelectorAll('#solarStage .orbit').forEach(o=>o.classList.add('show'));
+    await wait(1600);
+    await setText('maybe the whole universe?');
+    await wait(2000);
+    await setText('');
+    await wait(300);
+    await setText('nope.');
+    await wait(1600);
+    await tapToContinue();
+  }
+  async function seq_space(){
+    showVisual('space','out');
+    starDensityTarget=320; starSpeed=0.5; streakBoost=1.4;
+    deepspace.classList.add('show'); drawGalaxyField(4,false);
+    Audio_.setLevel(0.35,0.22,3);
+    await wait(1200);
+    const lines=['still not enough.','seriously?','how is this still not enough?'];
+    for(const l of lines){ await setText(l); await wait(1500); await setText(''); await wait(250); }
+    await wait(200);
+    await setText('ERROR', {error:true});
+    await wait(1400);
+    await setText('love value exceeds measurable universe.', {error:true});
+    await wait(1800);
+    await tapToContinue();
+  }
+  async function seq_galaxy(){
+    showVisual('galaxy','out');
+    starDensityTarget=260; starSpeed=0.3; streakBoost=1.2;
+    drawSpiral(W/2,H/2, Math.min(W,H)*0.32);
+    Audio_.setLevel(0.3,0.28,3);
+    await wait(1800);
+    await tapToContinue();
+  }
+  async function seq_universe(){
+    showVisual('universe','out');
+    starDensityTarget=380; starSpeed=0.55; streakBoost=1.6;
+    drawGalaxyField(60,true);
+    Audio_.setLevel(0.28,0.3,3);
+    await wait(1400);
+    const lines=['okay.','maybe numbers aren\u2019t the answer.','because...','I love Kirana so much.','that even the universe isn\u2019t big enough to explain it.'];
+    for(let i=0;i<lines.length;i++){
+      await setText(lines[i]);
+      await wait(i===2?1000:2200);
+      await setText('');
+      await wait(250);
+    }
+    await wait(400);
+    await tapToContinue();
+  }
+
+  /* ---- return journey (fast, reversed) ---- */
+  async function fastLeg(key, ms){
+    showVisual(key,'in');
+    await wait(ms);
+  }
+  async function seq_return(){
+    starSpeed=0.9; streakBoost=2.2;
+    Audio_.setLevel(0.4,0.15,1.6);
+    await fastLeg('galaxy',700);
+    await fastLeg('solar',650);
+    document.getElementById('moonWrap').classList.remove('show');
+    document.getElementById('sunEl').classList.remove('show');
+    document.querySelectorAll('#solarStage .orbit').forEach(o=>o.classList.remove('show'));
+    deepspace.classList.remove('show');
+    starDensityTarget=90; starSpeed=0.2; streakBoost=0.8;
+    await fastLeg('earth',650);
+    document.getElementById('earthGlobe').classList.remove('show');
+    await fastLeg('city',550);
+    await fastLeg('building',550);
+    await fastLeg('room',550);
+    Audio_.setLevel(0.55,0.02,2.4);
+    await fastLeg('chars',700);
+  }
+
+  async function seq_reunion(){
+    document.querySelectorAll('.roomChars .character').forEach(c=>c.classList.remove('together'));
+    await setText('actually...');
+    await wait(1600);
+    await setText('');
+    await wait(300);
+    await setText('I don\u2019t need the whole universe.');
+    await wait(2000);
+    await setText('');
+    await wait(300);
+    await setText('I just need you.');
+    document.querySelectorAll('.roomChars .character').forEach(c=>c.classList.add('together'));
+    await wait(2200);
+    await setText('');
+    await wait(600);
+    await tapToContinue();
+  }
+
+  async function seq_final(){
+    showVisual('final','in');
+    Audio_.setLevel(0.5,0,3);
+    await wait(700);
+    document.getElementById('fl1').classList.add('on');
+    await wait(1600);
+    document.getElementById('fl2').classList.add('on');
+    await wait(1800);
+    document.getElementById('fl3').classList.add('on');
+    await wait(1000);
+    document.getElementById('restartBtn').classList.add('show');
+  }
+
+  async function runAll(){
+    busy=true;
+    await seq_intro();
+    await seq_chars_alot();
+    await seq_room();
+    await seq_building();
+    await seq_city();
+    await seq_earth();
+    await seq_solar();
+    await seq_space();
+    await seq_galaxy();
+    await seq_universe();
+    await seq_return();
+    await seq_reunion();
+    await seq_final();
+    busy=false;
+  }
+
+  function resetAll(){
+    document.querySelectorAll('.character').forEach(c=>{ c.classList.remove('on'); if(!c.closest('.roomChars')) c.classList.remove('together'); });
+    document.querySelectorAll('.roomChars .character').forEach(c=>c.classList.add('together'));
+    document.getElementById('mapView').classList.remove('hide');
+    document.getElementById('earthGlobe').classList.remove('show');
+    document.getElementById('moonWrap').classList.remove('show');
+    document.getElementById('sunEl').classList.remove('show');
+    document.querySelectorAll('#solarStage .orbit').forEach(o=>o.classList.remove('show'));
+    deepspace.classList.remove('show');
+    document.querySelectorAll('.finalStage p').forEach(p=>p.classList.remove('on'));
+    document.getElementById('restartBtn').classList.remove('show');
+    starDensityTarget=90; starSpeed=0.15; streakBoost=0;
+    textLine.classList.remove('show'); textLine.textContent='';
+    VISUALS.forEach(v=>{ const el=document.getElementById('scene-'+v); el.classList.remove('active','leave-out','leave-in','enter-in','enter-out'); });
+    Audio_.setLevel(0.5,0,1);
+  }
+
+  document.getElementById('restartBtn').addEventListener('click', ()=>{
+    resetAll();
+    runAll();
+  });
+
+  document.getElementById('audioToggle').addEventListener('click', (e)=>{
+    e.stopPropagation();
+    const m = Audio_.toggleMute();
+    document.getElementById('audioToggle').textContent = m ? '✕' : '♪';
+  });
+
+  resize();
+  ensureStars(starDensityTarget);
+  (function densityLoop(){
+    if(stars.length < starDensityTarget){ stars.push(makeStar()); }
+    else if(stars.length > starDensityTarget){ stars.length = Math.max(starDensityTarget, stars.length-2); }
+    requestAnimationFrame(densityLoop);
+  })();
+  drawStars();
+  runAll();
+
+})();
+</script>
+</body>
+</html>
